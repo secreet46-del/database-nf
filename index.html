@@ -5,10 +5,19 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Database NF</title>
+<style>
+#layar-login { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; padding: 20px; background: #f1f5f9 radial-gradient(rgba(37,99,235,.22) 1.3px, transparent 1.3px); background-size: 22px 22px; font-family: Inter, system-ui, sans-serif; }
+#layar-login .kotak { width: 100%; max-width: 360px; background: #fff; color: #0f172a; border-radius: 20px; padding: 32px 24px; box-shadow: 0 20px 40px rgba(15,23,42,.12); }
+#layar-login h1 { font-size: 30px; font-weight: 800; margin: 0; } #layar-login h1 span { color: #2563eb; }
+#layar-login p { color: #64748b; margin: 4px 0 20px; font-size: 14px; }
+#layar-login input:not([type=checkbox]) { box-sizing: border-box; width: 100%; padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 16px; }
+#layar-login label { display: flex; gap: 8px; align-items: center; font-size: 13px; color: #475569; margin: 10px 0 16px; }
+#layar-login button { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: #2563eb; color: #fff; font-weight: 700; cursor: pointer; }
+#layar-login .pesan { color: #dc2626; font-size: 13px; margin-top: 10px; min-height: 18px; }
+</style>
+<script src="config.js"></script>
 <script>
 // ===== Penghubung GitHub -> Apps Script =====
-const API_URL = 'https://script.google.com/macros/s/AKfycbwrsz3jTyuZTo2mqcCctpfjkgHEgiNKPz57czgRGVXHNLSK-1UyFvbNSk1yChIEy0Il/exec'; // berakhiran /exec
-
 (function () {
   function ambil(nama, buat) {
     let v = localStorage.getItem(nama);
@@ -17,21 +26,95 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwrsz3jTyuZTo2mqcCctpfj
   }
   const profil = ambil('nf_profil', () => crypto.randomUUID());
 
-  async function panggil(fungsi, argumen) {
-    const kunci = ambil('nf_kunci', () => (prompt('Masukkan kunci akses:') || '').trim());
+  async function hubungi(isi) {
     const res = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // agar tidak diblokir CORS
-      body: JSON.stringify({ fungsi, argumen, kunci, profil })
+      body: JSON.stringify(isi)
     });
     if (!res.ok) throw new Error('Server tidak merespons (' + res.status + ').');
-    const data = await res.json();
+    return res.json();
+  }
+
+  // Layar login; semua permintaan menunggu sampai berhasil masuk
+  let sedangLogin = null;
+  function mintaLogin() {
+    if (sedangLogin) return sedangLogin;
+    sedangLogin = new Promise(selesai => {
+      const tampil = () => {
+        const layar = document.createElement('div');
+        layar.id = 'layar-login';
+        layar.innerHTML = '<div class="kotak"><h1>Database <span>NF</span></h1><p>Masukkan kunci akses untuk masuk.</p>' +
+          '<input type="password" placeholder="Kunci akses" autocomplete="current-password" aria-label="Kunci akses">' +
+          '<label><input type="checkbox"> Tampilkan kunci</label><button type="button">Masuk</button><div class="pesan" role="alert"></div></div>';
+        document.body.appendChild(layar);
+        const input = layar.querySelector('input'), lihat = layar.querySelector('input[type=checkbox]');
+        const tombol = layar.querySelector('button'), pesan = layar.querySelector('.pesan');
+        lihat.onchange = () => { input.type = lihat.checked ? 'text' : 'password'; };
+        async function kirimLogin() {
+          if (!input.value.trim() || tombol.disabled) return;
+          tombol.disabled = true; tombol.textContent = 'Memeriksa...'; pesan.textContent = '';
+          try {
+            const data = await hubungi({ fungsi: 'masuk', password: input.value });
+            if (!data.ok) throw new Error(data.error);
+            localStorage.setItem('nf_token', data.hasil);
+            layar.remove(); sedangLogin = null; selesai(data.hasil);
+          } catch (err) {
+            pesan.textContent = err.message;
+            tombol.disabled = false; tombol.textContent = 'Masuk';
+          }
+        }
+        tombol.onclick = kirimLogin;
+        input.onkeydown = e => { if (e.key === 'Enter') kirimLogin(); };
+        input.focus();
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tampil); else tampil();
+    });
+    return sedangLogin;
+  }
+
+  window.keluarAplikasi = () => { localStorage.removeItem('nf_token'); location.reload(); };
+
+  async function panggil(fungsi, argumen) {
+    const token = localStorage.getItem('nf_token') || await mintaLogin();
+    const data = await hubungi({ fungsi, argumen, token, profil });
     if (!data.ok) {
-      if (data.kode === 'KUNCI') localStorage.removeItem('nf_kunci');
+      if (data.kode === 'LOGIN') {
+        // Server belum menjalankan apa pun, jadi aman diulang setelah login
+        if (localStorage.getItem('nf_token') === token) localStorage.removeItem('nf_token');
+        return panggil(fungsi, argumen);
+      }
       throw new Error(data.error);
     }
     return data.hasil;
   }
+
+  // Antrean simpan: dikirim satu per satu, diulang otomatis bila server sibuk
+  const FUNGSI_TULIS = ['processInteraction', 'saveNote', 'deleteContactNumber'];
+  let antrean = Promise.resolve(), tertunda = 0;
+  const tunggu = ms => new Promise(r => setTimeout(r, ms));
+
+  async function cobaUlang(fungsi, argumen) {
+    for (let ke = 0; ; ke++) {
+      try {
+        return await panggil(fungsi, argumen);
+      } catch (err) {
+        // Hanya "sibuk" yang aman diulang: server belum menulis apa pun
+        if (ke >= 3 || !/sedang sibuk/i.test(err.message)) throw err;
+        await tunggu(2000 * (ke + 1) + Math.random() * 2000);
+      }
+    }
+  }
+
+  function kirim(fungsi, argumen) {
+    if (!FUNGSI_TULIS.includes(fungsi)) return panggil(fungsi, argumen);
+    tertunda++;
+    const hasil = antrean.then(() => cobaUlang(fungsi, argumen)).finally(() => { tertunda--; });
+    antrean = hasil.catch(() => {});
+    return hasil;
+  }
+
+  window.addEventListener('beforeunload', e => { if (tertunda) { e.preventDefault(); e.returnValue = ''; } });
 
   // Meniru google.script.run sehingga kode aplikasi lain tidak perlu diubah
   function runner(sukses, gagal) {
@@ -40,7 +123,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwrsz3jTyuZTo2mqcCctpfj
         if (nama === 'withSuccessHandler') return f => runner(f, gagal);
         if (nama === 'withFailureHandler') return f => runner(sukses, f);
         return (...argumen) => {
-          panggil(nama, argumen).then(
+          kirim(nama, argumen).then(
             hasil => { if (sukses) sukses(hasil); },
             err => { if (gagal) gagal(err); else console.error(err); }
           );
@@ -335,6 +418,15 @@ html.dark body { background-image: radial-gradient(rgba(148, 163, 184, .22) 1.3p
 <div class="sidebar-block"><label class="block text-xs font-semibold mb-2">Petugas Tele</label><select id="setting-petugas" class="w-full rounded-lg text-sm py-2.5 px-3 sidebar-input"></select></div>
 <div class="sidebar-block"><label class="block text-xs font-semibold mb-2">Device</label><select id="setting-device" class="w-full rounded-lg text-sm py-2.5 px-3 sidebar-input"></select></div>
 </div>
+<div class="mt-2">
+<label class="block text-xs font-semibold mb-2">Aplikasi WhatsApp (khusus HP ini)</label>
+<select id="setting-wa" class="w-full rounded-lg text-sm py-2.5 px-3 sidebar-input">
+<option value="">Bawaan HP (tanya/otomatis)</option>
+<option value="com.whatsapp">WhatsApp biasa</option>
+<option value="com.whatsapp.w4b">WhatsApp Business</option>
+</select>
+</div>
+<button type="button" onclick="keluarAplikasi()" class="mt-3 w-full border border-red-300 text-red-600 font-semibold py-2.5 rounded-lg text-sm">Keluar (Logout)</button>
 <div class="mt-4 flex gap-3">
 <button id="save-settings-btn" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg text-sm shadow-md">Simpan</button>
 <button id="reset-settings-btn" class="flex-1 bg-slate-100 dark:bg-gray-700 text-slate-700 dark:text-slate-200 font-semibold py-2.5 rounded-lg text-sm shadow-sm border border-slate-200 dark:border-gray-600">Reset</button>
@@ -1298,13 +1390,36 @@ const interactionData = {
 if (type === 'action') {
   const phone = formatPhoneNumber(student['Kontak']);
   if(phone) {
-    window.open(`whatsapp://send?phone=${phone}&text=${encodeURIComponent(finalCaption)}`, '_blank');
+    bukaWhatsApp(`whatsapp://send?phone=${phone}&text=${encodeURIComponent(finalCaption)}`, '_blank');
   } else {
     alert("Nomor Kontak tidak valid.");
   }
 }
 
-google.script.run.withSuccessHandler(onUpdateSuccess).withFailureHandler(onError).processInteraction(interactionData);
+kirimInteraksi(interactionData);
+}
+
+// [BARU] bila gagal karena server sibuk, data bisa dikirim ulang tanpa membuka WhatsApp lagi
+function kirimInteraksi(data) {
+google.script.run.withSuccessHandler(onUpdateSuccess).withFailureHandler(err => {
+  const sibuk = /sedang sibuk/i.test(err.message);
+  tampilkanGagal('Belum tersimpan (' + data.studentName + '): ' + err.message, sibuk ? () => kirimInteraksi(data) : null);
+}).processInteraction(data);
+}
+
+// [BARU] pesan gagal kecil di bawah layar, daftar tetap tampil
+function tampilkanGagal(pesan, ulangi) {
+let wadah = document.getElementById('wadah-gagal');
+if (!wadah) { wadah = document.createElement('div'); wadah.id = 'wadah-gagal'; wadah.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;max-height:50vh;overflow:auto;'; document.body.appendChild(wadah); }
+const kotak = document.createElement('div');
+kotak.style.cssText = 'margin:8px auto 0;max-width:420px;background:#b91c1c;color:#fff;border-radius:12px;padding:12px;font-size:14px;';
+const teks = document.createElement('div'); teks.textContent = pesan; kotak.appendChild(teks);
+const tombol = (label, aksi) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'margin:8px 8px 0 0;background:#fff;color:#b91c1c;border-radius:8px;padding:6px 12px;font-weight:600;'; b.onclick = () => { kotak.remove(); if (aksi) aksi(); }; kotak.appendChild(b); };
+if (ulangi) tombol('Kirim ulang', ulangi);
+tombol('Tutup');
+wadah.appendChild(kotak);
+document.querySelectorAll('.card-loading').forEach(c => c.classList.remove('card-loading'));
+document.querySelectorAll('.data-card button:disabled').forEach(b => { b.disabled = false; if (b.querySelector('.animate-spin')) b.textContent = 'Coba lagi'; });
 }
 
 function onUpdateSuccess(updatedStudent) {
@@ -1410,6 +1525,8 @@ loadingOverlay.style.opacity = '0'; setTimeout(() => { loadingOverlay.style.disp
 }
 
 function onError(error) {
+// Kalau daftar sudah termuat, jangan hapus daftarnya
+if (allData.length) { loadingOverlay.style.display = 'none'; mainContainer.style.opacity = '1'; tampilkanGagal('Error: ' + error.message); return; }
 loadingOverlay.style.display = 'none'; mainContainer.style.opacity = '1';
 dataDisplay.innerHTML = `<div class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-6 text-center"><p class="text-red-600 dark:text-red-400 font-semibold">Error: ${error.message}</p><button onclick="location.reload()" class="mt-4 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 px-4 py-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 text-slate-700 dark:text-white">Muat Ulang</button></div>`;
 }
@@ -1660,7 +1777,7 @@ window.setQuickResponseFilter = function(respon) { if (activeResponseFilter === 
 window.setCardFilter = function(filterType) { activeCardFilter = filterType; document.querySelectorAll('.filter-card').forEach(el => { el.classList.remove('active-filter', 'ring-4', 'ring-white/50'); }); const activeCard = document.getElementById(`card-${filterType}`); if (activeCard) activeCard.classList.add('active-filter', 'ring-4', 'ring-white/50'); currentPage = 1; applyFiltersAndRender(); };
 window.addEventListener('click', (e) => { if (!e.target.closest('.dropdown-filter')) document.querySelectorAll('.dropdown-list.visible').forEach(list => list.classList.remove('visible')); });
 dataDisplay.addEventListener('click', (e) => {
-if (e.target.closest('.clickable-name')) { const card = e.target.closest('.data-card'); const studentId = card.dataset.id; const student = allData.find(s => s.id === studentId); if (student) { const template = pickCaptionTemplate(student['Status Kontak']); const finalCaption = template.replace(/\[([^\]]+)\]/g, (match, key) => student[key] || match); if(student['Kontak']) window.open(`whatsapp://send?phone=${formatPhoneNumber(student['Kontak'])}&text=${encodeURIComponent(finalCaption)}`, '_blank'); } return; }
+if (e.target.closest('.clickable-name')) { const card = e.target.closest('.data-card'); const studentId = card.dataset.id; const student = allData.find(s => s.id === studentId); if (student) { const template = pickCaptionTemplate(student['Status Kontak']); const finalCaption = template.replace(/\[([^\]]+)\]/g, (match, key) => student[key] || match); if(student['Kontak']) bukaWhatsApp(`whatsapp://send?phone=${formatPhoneNumber(student['Kontak'])}&text=${encodeURIComponent(finalCaption)}`, '_blank'); } return; }
 if (e.target.closest('.save-note-btn')) { e.preventDefault(); handleSaveNote(e.target.closest('.save-note-btn')); }
 else if (e.target.closest('.delete-contact-btn')) {
     e.preventDefault(); e.stopPropagation();
@@ -1961,7 +2078,7 @@ function sendBirthdayWA(idx, contactType) {
     const template = contactType === 'Siswa' ? (birthdayCaptions.siswa || '') : (birthdayCaptions.ortu || '');
     if (!template.trim()) { alert(`Caption ucapan ulang tahun untuk ${contactType} belum diatur di sheet 'Atur' (kolom ${contactType === 'Siswa' ? 'W2' : 'W3'}).`); return; }
     const finalCaption = template.replace(/\[([^\]]+)\]/g, (match, key) => entry[key] || match);
-    window.open(`whatsapp://send?phone=${formatPhoneNumber(entry['Kontak'])}&text=${encodeURIComponent(finalCaption)}`, '_blank');
+    bukaWhatsApp(`whatsapp://send?phone=${formatPhoneNumber(entry['Kontak'])}&text=${encodeURIComponent(finalCaption)}`, '_blank');
 }
 
 function closeBirthdayModal() { birthdayModalOverlay.classList.remove('active'); checkFollowupReminders(); }
@@ -2198,7 +2315,7 @@ function sendFollowupWA(idx) {
     if (!template.trim()) { alert(`Caption follow up untuk ${contactType} belum diatur di sheet 'Atur' (kolom ${contactType === 'Siswa' ? 'AD2' : 'AD3'}).`); return; }
     const tagData = { 'Nama Lengkap': f.namaLengkap, 'Sekolah': f.sekolah, 'Kelas': f.kelas, 'Momen Tele': f.momenTele, 'Status Kontak': f.statusKontak };
     const finalCaption = template.replace(/\[([^\]]+)\]/g, (match, key) => tagData[key] || match);
-    window.open(`whatsapp://send?phone=${formatPhoneNumber(f.kontak)}&text=${encodeURIComponent(finalCaption)}`, '_blank');
+    bukaWhatsApp(`whatsapp://send?phone=${formatPhoneNumber(f.kontak)}&text=${encodeURIComponent(finalCaption)}`, '_blank');
 }
 
 function closeFollowupModal() { followupModalOverlay.classList.remove('active'); }
@@ -2498,6 +2615,26 @@ if(summaryBar) summaryBar.addEventListener('scroll', debounce(updateActiveIndica
 indicators.forEach(indicator => { indicator.addEventListener('click', () => { const index = parseInt(indicator.dataset.index, 10); if(carouselItems.length) { const itemWidth = carouselItems[0].offsetWidth; const newScrollPosition = index * itemWidth; summaryBar.scrollTo({ left: newScrollPosition, behavior: 'smooth' }); } }); });
 updateActiveIndicator(); updateSortUI(); initializeApp();
 });
+</script>
+<script>
+// Pilihan aplikasi WhatsApp, disimpan di HP masing-masing (hanya berlaku di Android)
+(function () {
+  const pilih = document.getElementById('setting-wa');
+  try { pilih.value = localStorage.getItem('nf_wa') || ''; } catch (e) {}
+  pilih.addEventListener('change', () => { try { localStorage.setItem('nf_wa', pilih.value); } catch (e) {} });
+})();
+
+function bukaWhatsApp(url) {
+  const paket = document.getElementById('setting-wa').value;
+  const a = document.createElement('a');
+  a.href = (paket && /Android/i.test(navigator.userAgent))
+    ? url.replace('whatsapp://', 'intent://') + '#Intent;scheme=whatsapp;package=' + paket + ';end'
+    : url;
+  a.target = '_blank';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
 </script>
 </body>
 </html>
