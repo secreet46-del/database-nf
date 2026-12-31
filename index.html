@@ -373,6 +373,8 @@ svg { width: 1em; height: 1em; vertical-align: -0.125em; fill: currentColor; ove
 }
 
 
+/* Daftar panjang tetap ringan: baris di luar layar tidak digambar dulu */
+#data-display[data-banyak="1"] .data-card { content-visibility: auto; contain-intrinsic-size: auto 90px; }
 .caption-area { min-height: 18rem; resize: vertical; }
 
 /* Bar filter mengikuti mode terang */
@@ -1216,7 +1218,7 @@ function updateSummaryInfo(datasetForCounts) {
 const siswaCount = datasetForCounts.filter(d => d['Status Kontak'] === 'Siswa').length; const ortuCount = datasetForCounts.length - siswaCount;
 countTotal.textContent = datasetForCounts.length; countSiswa.textContent = siswaCount; countOrtu.textContent = ortuCount;
 const today = new Date(); const todayY = today.getFullYear(), todayM = today.getMonth(), todayD = today.getDate();
-const todayCount = datasetForCounts.filter(item => { if (!item['Tanggal Terakhir Tele']) return false; const itemDate = parseDate(item['Tanggal Terakhir Tele']); if (!itemDate) return false; return itemDate.getFullYear() === todayY && itemDate.getMonth() === todayM && itemDate.getDate() === todayD; }).length;
+const todayCount = allData.filter( /* akumulasi: tidak ikut filter */ item => { if (!item['Tanggal Terakhir Tele']) return false; const itemDate = parseDate(item['Tanggal Terakhir Tele']); if (!itemDate) return false; return itemDate.getFullYear() === todayY && itemDate.getMonth() === todayM && itemDate.getDate() === todayD; }).length;
 countToday.textContent = todayCount; if (fabCount) fabCount.textContent = todayCount;
 }
 
@@ -1243,8 +1245,8 @@ html += `<button onclick="setQuickResponseFilter('${respon.replace(/'/g, "\\'")}
 quickFilterContainer.innerHTML = html;
 }
 
-// [BARU] pilihan 'Semua' dibatasi 100 per halaman agar browser tidak macet
-function batasPerHalaman() { return itemsPerPage === 'all' ? 100 : (parseInt(itemsPerPage, 10) || 20); }
+// pilihan 'Semua' menampilkan seluruh data dalam satu halaman
+function batasPerHalaman() { return itemsPerPage === 'all' ? Number.MAX_SAFE_INTEGER : (parseInt(itemsPerPage, 10) || 20); }
 
 // [BARU] hitung jumlah per nomor sekali saja, bukan per baris
 let cacheKontak = { data: null, jumlah: new Map() };
@@ -1264,6 +1266,7 @@ paginationControls.appendChild(prevButton); paginationControls.appendChild(pageI
 
 function renderDataCards(dataToRender) {
 dataDisplay.innerHTML = '';
+dataDisplay.dataset.banyak = dataToRender.length > 100 ? '1' : ''; // daftar panjang: gambar hanya yang terlihat
 const noData = document.createElement('div'); noData.id = "no-data-message"; noData.className = "hidden flex flex-col items-center justify-center py-20 bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-slate-100 dark:border-gray-700"; noData.innerHTML = `<div class="bg-slate-50 dark:bg-gray-700 p-4 rounded-full mb-4"><svg class="w-8 h-8 text-slate-400 dark:text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg></div><p class="text-slate-600 dark:text-slate-400 font-medium text-lg">Tidak ada data yang cocok.</p><p class="text-slate-400 dark:text-slate-500 text-sm mt-1">Coba ubah filter atau kata kunci pencarian.</p>`;
 dataDisplay.appendChild(noData);
 if (dataToRender.length === 0) noData.classList.remove('hidden');
