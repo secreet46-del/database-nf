@@ -480,10 +480,14 @@ html.dark #panel-balasan .kotak { background: #1f2937; color: #f3f4f6; }
 #caption-modal-overlay .caption-variant-textarea { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.4; color: #111b21; background: transparent; border: 0; box-shadow: none; padding: 6px 2px; overflow: hidden; min-height: 3.5em; outline: none; resize: none; --tw-ring-shadow: 0 0 #0000; }
 #caption-modal-overlay .caption-variant-box .format-btn { color: #54656f; }
 #caption-modal-overlay .modal-content > div:last-child { margin: 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); border: 0; background: #f0f2f5; }
-#btn-add-caption-variant, #cancel-caption-modal, #save-caption-modal { width: 48px; height: 48px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-#btn-add-caption-variant { background: #fff; color: #008069; }
-#cancel-caption-modal { background: #fff; color: #dc2626; }
-#save-caption-modal { background: #00a884; color: #fff; }
+#caption-modal-overlay .modal-content > div:last-child { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#caption-modal-overlay .modal-content > div:last-child > div { display: contents; }
+#btn-add-caption-variant, #cancel-caption-modal, #save-caption-modal { width: 100%; height: 46px; margin: 0; padding: 0 4px; border-radius: 999px; display: flex; align-items: center; justify-content: center; white-space: nowrap; font-size: 13px; font-weight: 700; }
+#btn-add-caption-variant { background: #fff; color: #008069; border: 1px solid #008069; }
+#cancel-caption-modal { background: #fff; color: #dc2626; border: 1px solid #fca5a5; }
+#save-caption-modal { background: #00a884; color: #fff; border: 1px solid #00a884; }
+#caption-modal-overlay .modal-content > div:first-child > div > #btn-tags-caption { position: absolute; right: 96px; bottom: 11px; height: 34px; padding: 0 10px; border-radius: 999px; background: rgba(255,255,255,.18); color: #fff; white-space: nowrap; font-size: 12px; }
+#caption-modal-tags { top: 100%; right: 8px; left: auto; z-index: 60; }
 html.dark #caption-modal-overlay > .modal-content, html.dark #caption-modal-overlay .modal-content > div:nth-child(2) { background-color: #0b141a; }
 html.dark #caption-modal-overlay .modal-content > div:first-child, html.dark #caption-modal-overlay .modal-content > div:last-child { background: #202c33; }
 html.dark #caption-modal-overlay .caption-variant-box { background: #005c4b; }
@@ -753,7 +757,13 @@ html.dark body { background-image: radial-gradient(rgba(148, 163, 184, .22) 1.3p
             </div>
 
             <div class="flex items-center gap-2 relative">
-                <button id="btn-save-new-caption" class="text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition p-1 rounded-full hover:bg-slate-100 dark:hover:bg-gray-700" title="Simpan sebagai Template Baru">
+                <button type="button" id="btn-tags-caption" class="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-gray-700 hover:bg-slate-200 dark:hover:bg-gray-600 px-3 py-1.5 rounded-lg transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5.586a1 1 0 01.707.293l6.414 6.414a1 1 0 010 1.414l-7.586 7.586a1 1 0 01-1.414 0L4.293 12.293A1 1 0 014 11.586V6a3 3 0 013-3z"></path></svg>
+                    Sisipkan Tag
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                </button>
+                <div id="caption-modal-tags" class="hidden absolute top-10 right-0 w-72 max-h-72 overflow-y-auto flex flex-wrap gap-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-xl shadow-2xl p-2 z-50 custom-popup"></div>
+<button id="btn-save-new-caption" class="text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition p-1 rounded-full hover:bg-slate-100 dark:hover:bg-gray-700" title="Simpan sebagai Template Baru">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg>
                 </button>
 
@@ -771,22 +781,14 @@ html.dark body { background-image: radial-gradient(rgba(148, 163, 184, .22) 1.3p
         </div>
 
         <div class="flex-grow overflow-hidden flex flex-col min-h-0">
-            <div class="mb-2 flex-shrink-0 flex justify-end relative">
-                <button type="button" id="btn-tags-caption" class="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-gray-700 hover:bg-slate-200 dark:hover:bg-gray-600 px-3 py-1.5 rounded-lg transition">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5.586a1 1 0 01.707.293l6.414 6.414a1 1 0 010 1.414l-7.586 7.586a1 1 0 01-1.414 0L4.293 12.293A1 1 0 014 11.586V6a3 3 0 013-3z"></path></svg>
-                    Sisipkan Tag
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-                </button>
-                <div id="caption-modal-tags" class="hidden absolute top-10 right-0 w-72 max-h-72 overflow-y-auto flex flex-wrap gap-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-xl shadow-2xl p-2 z-50 custom-popup"></div>
-            </div>
             <div id="caption-modal-variants" class="flex-grow overflow-y-auto flex flex-col gap-3 min-h-0 pr-1 pb-1"></div>
         </div>
 
         <div class="flex justify-between items-center gap-2 pt-3 mt-1 border-t border-gray-100 dark:border-gray-700 flex-shrink-0">
-            <button title="Tambah caption" aria-label="Tambah caption" type="button" id="btn-add-caption-variant" class="flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 px-3 py-2 rounded-lg transition"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
+            <button title="Tambah caption" aria-label="Tambah caption" type="button" id="btn-add-caption-variant" class="flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 px-3 py-2 rounded-lg transition">Tambah Caption</button>
             <div class="flex gap-2">
-                <button title="Batal" aria-label="Batal" id="cancel-caption-modal" class="px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-                <button title="Selesai" aria-label="Selesai" id="save-caption-modal" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 shadow-md transition font-semibold"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+                <button title="Batal" aria-label="Batal" id="cancel-caption-modal" class="px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition">Batal</button>
+                <button title="Selesai" aria-label="Selesai" id="save-caption-modal" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 shadow-md transition font-semibold">Selesai</button>
             </div>
         </div>
     </div>
