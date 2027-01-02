@@ -447,6 +447,16 @@ html.dark #panel-balasan .kotak { background: #1f2937; color: #f3f4f6; }
 .data-card.ada-balasan div.w-8.h-8.rounded-lg > svg, .data-card.ada-balasan div.sm\:hidden.rounded-lg > svg { visibility: hidden; }
 .pemutar { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: putar .7s linear infinite; }
 @keyframes putar { to { transform: rotate(360deg); } }
+.garis-waktu li.siswa .nomor-urut { background: #f97316; box-shadow: 0 0 0 4px #ffedd5; }
+.garis-waktu li.ortu .nomor-urut { background: #16a34a; box-shadow: 0 0 0 4px #dcfce7; }
+.garis-waktu li.keluar .nomor-urut { background: #64748b; box-shadow: 0 0 0 4px #e2e8f0; }
+.aksi-wa { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.pilihan-wa { display: flex; gap: 6px; } .pilihan-wa[hidden] { display: none; }
+.balasan-item .aksi-wa button { align-self: center; color: #fff; }
+.balasan-item .aksi-wa .tombol-wa { width: 40px; height: 40px; border-radius: 50%; background: #22c55e; display: flex; align-items: center; justify-content: center; }
+.tombol-wa svg { width: 22px; height: 22px; }
+.balasan-item .pilihan-wa button { border-radius: 999px; padding: 7px 14px; font-size: 13px; }
+.pilihan-wa button.siswa { background: #f97316; } .pilihan-wa button.ortu { background: #16a34a; }
 .caption-area { min-height: 18rem; resize: vertical; }
 
 /* Bar filter mengikuti mode terang */
@@ -2839,7 +2849,7 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
 
   function elemen(tag, teks, kelas) { const e = document.createElement(tag); if (teks) e.textContent = teks; if (kelas) e.className = kelas; return e; }
 
-  const terbuka = new Set(), tujuanPilihan = {};
+  const terbuka = new Set();
 
   // Satukan nomor siswa dan orang tua dari siswa yang sama dalam satu percakapan
   function kelompokkan() {
@@ -2888,7 +2898,8 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
       if (terbuka.has(g.kunci)) {
         const garis = elemen('ol', '', 'garis-waktu');
         g.isi.forEach((p, i) => {
-          const li = elemen('li', '', p.keluar ? 'keluar' : '');
+          const peran = sebagai(p.nomor);
+          const li = elemen('li', '', p.keluar ? 'keluar' : peran === 'Ortu' ? 'ortu' : peran.startsWith('Siswa') ? 'siswa' : '');
           li.appendChild(elemen('span', String(i + 1), 'nomor-urut'));
           const k = elemen('div', '', 'gelembung');
           k.append(elemen('small', (p.keluar ? 'Dibalas' + (p.petugas ? ' ' + p.petugas : '') : sebagai(p.nomor)) + ' · ' + waktuTeks(p.waktu)), elemen('div', p.isi));
@@ -2901,21 +2912,29 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
         kotak.appendChild(elemen('small', waktuTeks(akhir.waktu)));
       }
 
-      // tujuan balasan: pengirim terakhir, bisa diganti bila ada nomor siswa dan orang tua
-      const terakhirMasuk = masuk.length ? masuk[masuk.length - 1].nomor : nomor[0];
-      const tujuan = () => tujuanPilihan[g.kunci] || terakhirMasuk;
-      if (nomor.length > 1) {
-        const pilih = elemen('select', '', 'pilih-tujuan');
-        nomor.forEach(n => { const o = elemen('option', 'Balas ke ' + sebagai(n) + ' (' + n + ')'); o.value = n; pilih.appendChild(o); });
-        pilih.value = tujuan();
-        pilih.onchange = () => { tujuanPilihan[g.kunci] = pilih.value; };
-        kotak.appendChild(pilih);
+      // tombol WA: bila ada nomor siswa dan orang tua, tampilkan pilihan dulu
+      const daftarNomor = masuk.length ? [...new Set(masuk.map(p => p.nomor))] : nomor;
+      const bukaKe = n => { bukaWhatsApp('whatsapp://send?phone=' + n); dibaca(g.isi); };
+      const aksi = elemen('div', '', 'aksi-wa');
+      const pilihan = elemen('div', '', 'pilihan-wa'); pilihan.hidden = true;
+      const wa = elemen('button', '', 'tombol-wa');
+      wa.type = 'button'; wa.title = 'Balas di WA'; wa.setAttribute('aria-label', 'Balas di WA');
+      wa.innerHTML = ICONS.whatsapp;
+      if (daftarNomor.length > 1) {
+        daftarNomor.forEach(n => {
+          const peran = sebagai(n);
+          const b = elemen('button', 'WA ' + peran, peran === 'Ortu' ? 'ortu' : 'siswa');
+          b.type = 'button'; b.title = n;
+          b.onclick = () => { pilihan.hidden = true; bukaKe(n); };
+          pilihan.appendChild(b);
+        });
+        wa.setAttribute('aria-expanded', 'false');
+        wa.onclick = () => { pilihan.hidden = !pilihan.hidden; wa.setAttribute('aria-expanded', !pilihan.hidden); };
+      } else {
+        wa.onclick = () => bukaKe(daftarNomor[0]);
       }
-      const wa = elemen('button', 'Balas di WA', 'balas-wa');
-      wa.type = 'button';
-      wa.onclick = () => { bukaWhatsApp('whatsapp://send?phone=' + tujuan()); dibaca(g.isi); };
-      kotak.appendChild(wa);
-
+      aksi.append(pilihan, wa);
+      kotak.appendChild(aksi);
       isi.appendChild(kotak);
     });
     isi.scrollTop = gulir;
