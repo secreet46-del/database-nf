@@ -418,10 +418,11 @@ svg { width: 1em; height: 1em; vertical-align: -0.125em; fill: currentColor; ove
 .balasan-item button { align-self: flex-start; color: #16a34a; font-weight: 600; }
 .toast-balasan-lama { position: fixed; top: 12px; left: 12px; right: 12px; max-width: 420px; margin: 0 auto; z-index: 9500; background: #166534; color: #fff; padding: 12px; border-radius: 12px; font-size: 14px; cursor: pointer; }
 html.dark #panel-balasan .kotak { background: #1f2937; color: #f3f4f6; }
-#tombol-balasan { position: fixed; right: 16px; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 40; width: 58px; height: 58px; border-radius: 50%; background: #16a34a; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 20px rgba(22,163,74,.45); }
-#tombol-balasan .angka { position: absolute; top: -4px; right: -4px; border: 2px solid #fff; }
-#tombol-balasan.berdenyut { animation: denyut 1.8s infinite; }
-@keyframes denyut { 0% { box-shadow: 0 0 0 0 rgba(22,163,74,.6); } 100% { box-shadow: 0 0 0 16px rgba(22,163,74,0); } }
+#kapsul-melayang { position: fixed; top: 5rem; right: 1rem; z-index: 40; width: 56px; display: flex; flex-direction: column; border-radius: 28px; overflow: hidden; box-shadow: 0 8px 20px rgba(15,23,42,.22); }
+#kapsul-melayang .floating-interaction-btn { position: static; width: 56px; height: 58px; border-radius: 0; box-shadow: none; transform: none; }
+#tombol-balasan { width: 56px; height: 52px; border: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; background: linear-gradient(160deg, #d1fae5, #a7f3d0 55%, #bbf7d0); color: #065f46; font-size: 18px; font-weight: 800; }
+#tombol-balasan.berdenyut { animation: denyut 1.8s ease-in-out infinite; }
+@keyframes denyut { 50% { filter: brightness(.9) saturate(1.3); } }
 @media (prefers-reduced-motion: reduce) { #tombol-balasan.berdenyut { animation: none; } }
 .balasan-item.baru { border-left: 4px solid #16a34a; padding-left: 8px; }
 .balasan-atas { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
@@ -909,7 +910,7 @@ html.dark body { background-image: radial-gradient(rgba(148, 163, 184, .22) 1.3p
 </div>
 <button id="open-sidebar-btn" data-fonnte="1" class="bg-white dark:bg-gray-800 p-3 rounded-full shadow-lg text-slate-600 dark:text-slate-300 hover:text-blue-600 transition border border-gray-100 dark:border-gray-700 flex-shrink-0">
 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
-<span id="titik-balasan" class="angka" hidden></span></button>
+</button>
 </div>
 </header>
 
@@ -2753,8 +2754,12 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
 
   const melayang = document.createElement('button');
   melayang.type = 'button'; melayang.id = 'tombol-balasan'; melayang.setAttribute('aria-label', 'Balasan masuk');
-  melayang.innerHTML = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z"/></svg><span class="angka" hidden></span>';
-  document.body.appendChild(melayang);
+  melayang.innerHTML = '<span class="jumlah">0</span>';
+  // Gabungkan dengan bulatan biru menjadi satu kapsul
+  const kapsul = document.createElement('div'); kapsul.id = 'kapsul-melayang';
+  const biru = $('floating-interaction-badge');
+  biru.parentNode.insertBefore(kapsul, biru);
+  kapsul.append(biru, melayang);
 
   function tandaiKartu() {
     const peta = new Map(allData.map(x => [x.id, x]));
@@ -2883,7 +2888,10 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
   // angka = jumlah percakapan yang punya pesan belum dibaca
   function hitungBaru() {
     const n = kelompokkan().filter(g => belumDibaca(g.isi).length).length;
-    [melayang.querySelector('.angka'), $('jumlah-balasan'), $('titik-balasan')].forEach(el => { el.textContent = n > 99 ? '99+' : n; el.hidden = !n; });
+    const teks = n > 99 ? '99+' : String(n);
+    melayang.querySelector('.jumlah').textContent = teks;
+    melayang.setAttribute('aria-label', teks + ' balasan belum dibaca');
+    $('jumlah-balasan').textContent = teks; $('jumlah-balasan').hidden = !n;
     melayang.classList.toggle('berdenyut', n > 0);
   }
 
