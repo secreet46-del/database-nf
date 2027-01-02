@@ -423,12 +423,23 @@ html.dark #panel-balasan .kotak { background: #1f2937; color: #f3f4f6; }
 #tombol-balasan.berdenyut { animation: denyut 1.8s infinite; }
 @keyframes denyut { 0% { box-shadow: 0 0 0 0 rgba(22,163,74,.6); } 100% { box-shadow: 0 0 0 16px rgba(22,163,74,0); } }
 @media (prefers-reduced-motion: reduce) { #tombol-balasan.berdenyut { animation: none; } }
-.balasan-bawah { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
-.saklar { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; color: #64748b; cursor: pointer; }
-.saklar input { appearance: none; position: relative; width: 38px; height: 22px; border-radius: 11px; background: #cbd5e1; cursor: pointer; transition: background .2s; }
-.saklar input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; }
-.saklar input:checked { background: #16a34a; }
-.saklar input:checked::after { transform: translateX(16px); }
+.balasan-item.baru { border-left: 4px solid #16a34a; padding-left: 8px; }
+.balasan-atas { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.balasan-atas small { display: block; }
+.balasan-item button.panah { width: 30px; height: 30px; border-radius: 50%; background: #f1f5f9; color: #475569; flex-shrink: 0; align-self: flex-start; }
+.cuplikan { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.garis-waktu { list-style: none; margin: 8px 0; padding: 0; white-space: normal; }
+.garis-waktu li { position: relative; padding: 0 0 12px 38px; }
+.garis-waktu li:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 28px; bottom: 0; border-left: 2px dashed #c7d2fe; }
+.nomor-urut { position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; background: #4f46e5; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px #e0e7ff; }
+.garis-waktu li.keluar .nomor-urut { background: #16a34a; box-shadow: 0 0 0 4px #dcfce7; }
+.gelembung { background: #f8fafc; color: #0f172a; border: 1px solid #e2e8f0; border-radius: 12px; padding: 8px 10px; white-space: pre-wrap; }
+.gelembung small { display: block; margin-bottom: 2px; }
+.pilih-tujuan, .balas-langsung input { border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 14px; background: #fff; color: #0f172a; }
+.balas-langsung { display: flex; gap: 6px; }
+.balas-langsung input { flex: 1; min-width: 0; font-size: 16px; }
+.balasan-item .balas-langsung button { background: #16a34a; color: #fff; border-radius: 8px; padding: 6px 14px; align-self: stretch; }
+.balasan-item .balas-langsung button:disabled { opacity: .6; }
 /* Ikon hijau di kolom Respon bila kontak sudah membalas */
 .data-card.ada-balasan select.respon-select { background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3e%3ccircle cx='12' cy='12' r='12' fill='%2316a34a'/%3e%3cpath d='M4.5 12.5l3.5 3.5 7-8M11 15l1 1 7.5-8.5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3e%3c/svg%3e"); }
 .data-card.ada-balasan div.w-8.h-8.rounded-lg, .data-card.ada-balasan div.sm\:hidden.rounded-lg { background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3e%3ccircle cx='12' cy='12' r='12' fill='%2316a34a'/%3e%3cpath d='M4.5 12.5l3.5 3.5 7-8M11 15l1 1 7.5-8.5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3e%3c/svg%3e"); background-repeat: no-repeat; background-position: center; background-size: 22px; border-color: #16a34a !important; }
@@ -2738,7 +2749,7 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
   const n62 = n => { let s = String(n || '').replace(/\D/g, ''); return s.startsWith('0') ? '62' + s.slice(1) : s.startsWith('8') ? '62' + s : s; };
   const kunciLokasi = () => (baca('nf_url') || '').slice(-30); // data per lokasi tidak tercampur
   let cekWA = {}, pesanMasuk = [], sedangMuat = false, aktif = true, nomorBalas = new Set();
-  const sudahDibaca = new Set();
+  const sudahDibaca = new Set(), sedangKirim = new Set();
 
   const melayang = document.createElement('button');
   melayang.type = 'button'; melayang.id = 'tombol-balasan'; melayang.setAttribute('aria-label', 'Balasan masuk');
@@ -2759,41 +2770,131 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
 
   function elemen(tag, teks, kelas) { const e = document.createElement(tag); if (teks) e.textContent = teks; if (kelas) e.className = kelas; return e; }
 
+  const terbuka = new Set(), draf = {}, tujuanPilihan = {};
+
+  // Satukan nomor siswa dan orang tua dari siswa yang sama dalam satu percakapan
+  function kelompokkan() {
+    const induk = {};
+    const akar = x => induk[x] === undefined || induk[x] === x ? (induk[x] = x) : (induk[x] = akar(induk[x]));
+    pesanMasuk.forEach(p => orang(p.nomor).forEach(o => { induk[akar('n' + p.nomor)] = akar('s' + o['Nama Lengkap'] + '|' + o['Sekolah']); }));
+    const peta = new Map();
+    pesanMasuk.forEach(p => {
+      const k = akar('n' + p.nomor);
+      if (!peta.has(k)) peta.set(k, []);
+      peta.get(k).push(p);
+    });
+    return [...peta.entries()].map(([kunci, isi]) => ({ kunci, isi: isi.sort((a, b) => a.waktu - b.waktu) }))
+      .sort((a, b) => b.isi[b.isi.length - 1].waktu - a.isi[a.isi.length - 1].waktu);
+  }
+
+  const belumDibaca = isi => isi.filter(p => !p.keluar && !p.dibaca);
+  const sebagai = nomor => [...new Set(orang(nomor).map(o => o['Status Kontak']))].join('/') || 'Kontak';
+  const waktuTeks = t => new Date(t).toLocaleString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
   function gambarPanel() {
     const isi = $('isi-balasan');
     if (!isi) return;
+    const fokus = document.activeElement && document.activeElement.dataset.kunci;
+    const gulir = isi.scrollTop;
     isi.innerHTML = '';
-    if (!pesanMasuk.length) isi.appendChild(elemen('p', 'Tidak ada balasan yang belum dibaca.'));
-    pesanMasuk.forEach(p => {
-      const cocok = orang(p.nomor);
-      const kotak = elemen('div', '', 'balasan-item');
-      kotak.appendChild(elemen('strong', cocok.length ? cocok.map(x => x['Nama Lengkap'] + ' (' + x['Status Kontak'] + ')').join(', ') : (p.nama || 'Tidak dikenal')));
-      kotak.appendChild(elemen('small', p.nomor + ' · ' + new Date(p.waktu).toLocaleString('id-ID')));
-      kotak.appendChild(elemen('div', p.isi));
-      const tombol = elemen('button', 'Balas di WA');
-      tombol.onclick = () => bukaWhatsApp('whatsapp://send?phone=' + p.nomor);
-      const bawah = elemen('div', '', 'balasan-bawah');
-      const label = elemen('label', '', 'saklar');
-      const cek = document.createElement('input'); cek.type = 'checkbox'; cek.setAttribute('role', 'switch');
-      cek.onchange = () => dibaca(p);
-      label.append(elemen('span', 'Tandai sudah dibaca'), cek);
-      bawah.append(tombol, label);
-      kotak.appendChild(bawah);
+    const daftar = kelompokkan();
+    if (!daftar.length) isi.appendChild(elemen('p', 'Belum ada balasan masuk.'));
+    daftar.forEach(g => {
+      const masuk = g.isi.filter(p => !p.keluar), akhir = g.isi[g.isi.length - 1];
+      const nomor = [...new Set(g.isi.map(p => p.nomor))];
+      const nama = [...new Set(nomor.flatMap(n => orang(n).map(o => o['Nama Lengkap'])))].join(', ') || (masuk[0] && masuk[0].nama) || nomor[0];
+      const kotak = elemen('div', '', 'balasan-item' + (belumDibaca(g.isi).length ? ' baru' : ''));
+
+      const atas = elemen('div', '', 'balasan-atas');
+      const judul = elemen('div');
+      judul.append(elemen('strong', nama), elemen('small', nomor.map(n => sebagai(n) + ' ' + n).join(' · ')));
+      const panah = elemen('button', terbuka.has(g.kunci) ? '▲' : '▼', 'panah');
+      panah.type = 'button'; panah.setAttribute('aria-label', 'Riwayat balasan'); panah.setAttribute('aria-expanded', terbuka.has(g.kunci));
+      panah.onclick = () => {
+        if (terbuka.has(g.kunci)) terbuka.delete(g.kunci); else { terbuka.add(g.kunci); dibaca(g.isi); }
+        gambarPanel();
+      };
+      atas.append(judul, panah);
+      kotak.appendChild(atas);
+
+      if (terbuka.has(g.kunci)) {
+        const garis = elemen('ol', '', 'garis-waktu');
+        g.isi.forEach((p, i) => {
+          const li = elemen('li', '', p.keluar ? 'keluar' : '');
+          li.appendChild(elemen('span', String(i + 1), 'nomor-urut'));
+          const k = elemen('div', '', 'gelembung');
+          k.append(elemen('small', (p.keluar ? 'Dibalas' + (p.petugas ? ' ' + p.petugas : '') : sebagai(p.nomor)) + ' · ' + waktuTeks(p.waktu)), elemen('div', p.isi));
+          li.appendChild(k);
+          garis.appendChild(li);
+        });
+        kotak.appendChild(garis);
+      } else {
+        kotak.appendChild(elemen('div', (akhir.keluar ? 'Anda: ' : '') + akhir.isi, 'cuplikan'));
+        kotak.appendChild(elemen('small', waktuTeks(akhir.waktu)));
+      }
+
+      // tujuan balasan: pengirim terakhir, bisa diganti bila ada nomor siswa dan orang tua
+      const terakhirMasuk = masuk.length ? masuk[masuk.length - 1].nomor : nomor[0];
+      const tujuan = () => tujuanPilihan[g.kunci] || terakhirMasuk;
+      if (nomor.length > 1) {
+        const pilih = elemen('select', '', 'pilih-tujuan');
+        nomor.forEach(n => { const o = elemen('option', 'Balas ke ' + sebagai(n) + ' (' + n + ')'); o.value = n; pilih.appendChild(o); });
+        pilih.value = tujuan();
+        pilih.onchange = () => { tujuanPilihan[g.kunci] = pilih.value; };
+        kotak.appendChild(pilih);
+      }
+      const wa = elemen('button', 'Balas di WA', 'balas-wa');
+      wa.type = 'button';
+      wa.onclick = () => { bukaWhatsApp('whatsapp://send?phone=' + tujuan()); dibaca(g.isi); };
+      kotak.appendChild(wa);
+
+      const baris = elemen('div', '', 'balas-langsung');
+      const input = document.createElement('input');
+      input.type = 'text'; input.placeholder = 'Tulis balasan...'; input.maxLength = 2000; input.dataset.kunci = g.kunci;
+      input.value = draf[g.kunci] || '';
+      input.oninput = () => { draf[g.kunci] = input.value; };
+      const kirim = elemen('button', 'Kirim');
+      kirim.type = 'button';
+      async function kirimBalasan() {
+        const teks = input.value.trim();
+        if (!teks || sedangKirim.has(g.kunci)) return;
+        sedangKirim.add(g.kunci); kirim.disabled = true; kirim.textContent = '...';
+        try {
+          const ke = tujuan();
+          await server('balasPesan', ke, teks, activeSettings.petugas || '');
+          delete draf[g.kunci];
+          pesanMasuk.push({ id: 'lokal-' + Date.now(), nomor: ke, nama: '', isi: teks, waktu: Date.now(), keluar: true, dibaca: true, petugas: activeSettings.petugas || '' });
+          dibaca(g.isi);
+        } catch (e) { alert('Gagal mengirim: ' + e.message + '\nCek WhatsApp dulu sebelum mengirim ulang.'); }
+        sedangKirim.delete(g.kunci);
+        gambarPanel(); muatBalasan();
+      }
+      kirim.onclick = kirimBalasan;
+      kirim.disabled = sedangKirim.has(g.kunci);
+      input.onkeydown = e => { if (e.key === 'Enter') kirimBalasan(); };
+      baris.append(input, kirim);
+      kotak.appendChild(baris);
       isi.appendChild(kotak);
+      if (fokus === g.kunci) input.focus();
     });
+    isi.scrollTop = gulir;
   }
 
+  // angka = jumlah percakapan yang punya pesan belum dibaca
   function hitungBaru() {
-    const n = pesanMasuk.length;
+    const n = kelompokkan().filter(g => belumDibaca(g.isi).length).length;
     [melayang.querySelector('.angka'), $('jumlah-balasan'), $('titik-balasan')].forEach(el => { el.textContent = n > 99 ? '99+' : n; el.hidden = !n; });
     melayang.classList.toggle('berdenyut', n > 0);
   }
 
-  async function dibaca(p) {
-    sudahDibaca.add(p.id);
-    setTimeout(() => { pesanMasuk = pesanMasuk.filter(x => x.id !== p.id); gambarPanel(); hitungBaru(); }, 250);
-    try { await server('tandaiDibaca', p.id); }
-    catch (e) { sudahDibaca.delete(p.id); alert('Belum tersimpan: ' + e.message); muatBalasan(); }
+  async function dibaca(isi) {
+    const ids = belumDibaca(isi).map(p => p.id);
+    if (!ids.length) return;
+    ids.forEach(id => sudahDibaca.add(id));
+    pesanMasuk.forEach(p => { if (sudahDibaca.has(p.id)) p.dibaca = true; });
+    hitungBaru();
+    try { await server('tandaiDibaca', ids); }
+    catch (e) { ids.forEach(id => sudahDibaca.delete(id)); console.warn(e.message); }
   }
 
   async function muatBalasan() {
@@ -2802,9 +2903,10 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
     try {
       const h = await server('ambilBalasan');
       aktif = h.aktif;
-      const baru = h.pesan.filter(p => !sudahDibaca.has(p.id));
-      const berubah = baru.map(p => p.id).join() !== pesanMasuk.map(p => p.id).join();
-      pesanMasuk = baru;
+      h.pesan.forEach(p => { if (sudahDibaca.has(p.id)) p.dibaca = true; });
+      const ciri = d => d.map(p => p.id + p.dibaca).join();
+      const berubah = ciri(h.pesan) !== ciri(pesanMasuk);
+      pesanMasuk = h.pesan;
       nomorBalas = new Set(h.nomorBalas);
       tandaiKartu(); hitungBaru();
       if (berubah) gambarPanel();
