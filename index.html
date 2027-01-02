@@ -26,8 +26,18 @@
   }
   const profil = ambil('nf_profil', () => crypto.randomUUID());
 
-  async function hubungi(isi) {
-    const res = await fetch(API_URL, {
+  // Daftar lokasi dari config.js (format lama satu API_URL tetap bisa)
+  const lokasi = typeof LOKASI !== 'undefined' ? LOKASI : [{ nama: '', url: API_URL }];
+  let urlTab = null; // tab ini hanya boleh bicara dengan satu lokasi
+
+  function sesi() {
+    const token = localStorage.getItem('nf_token');
+    const url = localStorage.getItem('nf_url') || (lokasi.length === 1 ? lokasi[0].url : null);
+    return token && lokasi.some(l => l.url === url) ? { token, url } : null;
+  }
+
+  async function hubungi(url, isi) {
+    const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // agar tidak diblokir CORS
       body: JSON.stringify(isi)
@@ -55,10 +65,21 @@
           if (!input.value.trim() || tombol.disabled) return;
           tombol.disabled = true; tombol.textContent = 'Memeriksa...'; pesan.textContent = '';
           try {
-            const data = await hubungi({ fungsi: 'masuk', password: input.value });
-            if (!data.ok) throw new Error(data.error);
-            localStorage.setItem('nf_token', data.hasil);
-            layar.remove(); sedangLogin = null; selesai(data.hasil);
+            // Coba kunci ke semua lokasi sekaligus; yang menerima itulah datanya
+            const jawaban = await Promise.all(lokasi.map(l => hubungi(l.url, { fungsi: 'masuk', password: input.value })
+              .then(d => ({ l, d }), () => ({ l, d: null }))));
+            const cocok = jawaban.filter(j => j.d && j.d.ok);
+            if (cocok.length > 1) throw new Error('Kunci ini dipakai di lebih dari satu lokasi. Hubungi admin.');
+            if (!cocok.length) {
+              const mati = jawaban.filter(j => !j.d).map((j, i) => j.l.nama || 'server ' + (i + 1));
+              if (mati.length) throw new Error('Tidak bisa terhubung ke: ' + mati.join(', '));
+              const lain = jawaban.find(j => j.d.error !== 'Kunci akses salah.');
+              throw new Error(lain ? (lain.l.nama + ': ' + lain.d.error) : 'Kunci akses salah.');
+            }
+            const hasil = { token: cocok[0].d.hasil, url: cocok[0].l.url };
+            localStorage.setItem('nf_token', hasil.token);
+            localStorage.setItem('nf_url', hasil.url);
+            layar.remove(); sedangLogin = null; selesai(hasil);
           } catch (err) {
             pesan.textContent = err.message;
             tombol.disabled = false; tombol.textContent = 'Masuk';
@@ -74,17 +95,27 @@
   }
 
   window.keluarAplikasi = () => {
-    if (!confirm('Yakin ingin keluar?')) return;
-    localStorage.removeItem('nf_token'); location.reload();
+    const l = lokasi.find(x => x.url === urlTab);
+    if (!confirm('Yakin ingin keluar' + (l && l.nama ? ' dari ' + l.nama : '') + '?')) return;
+    localStorage.removeItem('nf_token'); localStorage.removeItem('nf_url'); location.reload();
   };
 
+  function tandaiLokasi(url) {
+    const l = lokasi.find(x => x.url === url);
+    if (!l || !l.nama) return;
+    const pasang = () => { document.title = 'Database NF - ' + l.nama; const t = document.querySelector('button[onclick="keluarAplikasi()"]'); if (t) t.textContent = 'Keluar (' + l.nama + ')'; };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pasang); else pasang();
+  }
+
   async function panggil(fungsi, argumen) {
-    const token = localStorage.getItem('nf_token') || await mintaLogin();
-    const data = await hubungi({ fungsi, argumen, token, profil });
+    const s = sesi() || await mintaLogin();
+    if (!urlTab) { urlTab = s.url; tandaiLokasi(urlTab); }
+    // Lokasi berganti (login lain / tab lain): muat ulang agar data tidak tertukar
+    if (s.url !== urlTab) { location.reload(); return new Promise(() => {}); }
+    const data = await hubungi(s.url, { fungsi, argumen, token: s.token, profil });
     if (!data.ok) {
       if (data.kode === 'LOGIN') {
-        // Server belum menjalankan apa pun, jadi aman diulang setelah login
-        if (localStorage.getItem('nf_token') === token) localStorage.removeItem('nf_token');
+        if (localStorage.getItem('nf_token') === s.token) localStorage.removeItem('nf_token');
         return panggil(fungsi, argumen);
       }
       throw new Error(data.error);
@@ -375,6 +406,18 @@ svg { width: 1em; height: 1em; vertical-align: -0.125em; fill: currentColor; ove
 
 /* Daftar panjang tetap ringan: baris di luar layar tidak digambar dulu */
 #data-display[data-banyak="1"] .data-card { content-visibility: auto; contain-intrinsic-size: auto 90px; }
+.angka { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 10px; background: #dc2626; color: #fff; font-size: 12px; line-height: 20px; }
+.angka[hidden] { display: none; }
+.data-card.wa-tidak { box-shadow: inset 5px 0 0 #dc2626; }
+#panel-balasan { position: fixed; inset: 0; z-index: 9000; background: rgba(15,23,42,.55); display: flex; justify-content: center; align-items: center; padding: 16px; }
+#panel-balasan .kotak { width: 100%; max-width: 480px; max-height: 85vh; display: flex; flex-direction: column; background: #fff; color: #0f172a; border-radius: 16px; padding: 16px; }
+#panel-balasan .atas { display: flex; justify-content: space-between; margin-bottom: 8px; }
+#isi-balasan { overflow-y: auto; }
+.balasan-item { border-top: 1px solid #e2e8f0; padding: 10px 0; display: flex; flex-direction: column; gap: 3px; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+.balasan-item small { color: #64748b; }
+.balasan-item button { align-self: flex-start; color: #16a34a; font-weight: 600; }
+.toast-balasan { position: fixed; top: 12px; left: 12px; right: 12px; max-width: 420px; margin: 0 auto; z-index: 9500; background: #166534; color: #fff; padding: 12px; border-radius: 12px; font-size: 14px; cursor: pointer; }
+html.dark #panel-balasan .kotak { background: #1f2937; color: #f3f4f6; }
 .caption-area { min-height: 18rem; resize: vertical; }
 
 /* Bar filter mengikuti mode terang */
@@ -578,6 +621,12 @@ html.dark body { background-image: radial-gradient(rgba(148, 163, 184, .22) 1.3p
 </div>
 </div>
 
+<div class="mt-8 pt-6 border-t border-gray-200 dark:border-gray-700">
+<h3 class="text-xs font-bold uppercase text-gray-400 mb-2">WhatsApp Gateway (Fonnte)</h3>
+<p id="status-fonnte" class="text-xs mb-3 text-gray-500">Status belum dicek</p>
+<button type="button" id="btn-balasan" class="w-full mb-2 bg-green-600 text-white font-semibold py-2.5 rounded-lg text-sm">Balasan Masuk <span id="jumlah-balasan" class="angka" hidden></span></button>
+<button type="button" id="btn-verifikasi" class="w-full border border-green-600 text-green-600 font-semibold py-2.5 rounded-lg text-sm">Verifikasi Nomor</button>
+</div>
 <div class="mt-8 pt-6 pb-4 border-t border-gray-200 dark:border-gray-700">
 <button type="button" onclick="keluarAplikasi()" class="w-full border border-red-300 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 font-semibold py-2.5 rounded-lg text-sm">Keluar (Logout)</button>
 </div>
@@ -832,9 +881,9 @@ html.dark body { background-image: radial-gradient(rgba(148, 163, 184, .22) 1.3p
 <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
 </div>
 </div>
-<button id="open-sidebar-btn" class="bg-white dark:bg-gray-800 p-3 rounded-full shadow-lg text-slate-600 dark:text-slate-300 hover:text-blue-600 transition border border-gray-100 dark:border-gray-700 flex-shrink-0">
+<button id="open-sidebar-btn" data-fonnte="1" class="bg-white dark:bg-gray-800 p-3 rounded-full shadow-lg text-slate-600 dark:text-slate-300 hover:text-blue-600 transition border border-gray-100 dark:border-gray-700 flex-shrink-0">
 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
-</button>
+<span id="titik-balasan" class="angka" hidden></span></button>
 </div>
 </header>
 
@@ -2665,6 +2714,135 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
     setTimeout(() => { baris.style.outline = ''; }, 2500);
   });
 })();
+// ===== Fonnte: status, balasan masuk, verifikasi nomor =====
+(function () {
+  const $ = id => document.getElementById(id);
+  const simpan = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  const baca = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const server = (fungsi, ...arg) => new Promise((ok, gagal) => google.script.run.withSuccessHandler(ok).withFailureHandler(gagal)[fungsi](...arg));
+  const n62 = n => { let s = String(n || '').replace(/\D/g, ''); return s.startsWith('0') ? '62' + s.slice(1) : s.startsWith('8') ? '62' + s : s; };
+  const kunciLokasi = () => (baca('nf_url') || '').slice(-30); // data per lokasi tidak tercampur
+  let cekWA = {}, pesanMasuk = [], sudahMuat = false, sedangMuat = false, aktif = true;
+
+  function tandaiKartu() {
+    const peta = new Map(allData.map(x => [x.id, x]));
+    document.querySelectorAll('.data-card').forEach(k => {
+      const x = peta.get(k.dataset.id);
+      k.classList.toggle('wa-tidak', !!x && cekWA[n62(x['Kontak'])] === 0);
+    });
+  }
+  new MutationObserver(tandaiKartu).observe(dataDisplay, { childList: true });
+
+  function orang(nomor) { return allData.filter(x => n62(x['Kontak']) === nomor); }
+
+  function elemen(tag, teks, kelas) { const e = document.createElement(tag); if (teks) e.textContent = teks; if (kelas) e.className = kelas; return e; }
+
+  function gambarPanel() {
+    const isi = $('isi-balasan');
+    if (!isi) return;
+    isi.innerHTML = '';
+    if (!pesanMasuk.length) isi.appendChild(elemen('p', 'Belum ada balasan masuk.'));
+    pesanMasuk.forEach(p => {
+      const cocok = orang(p.nomor);
+      const kotak = elemen('div', '', 'balasan-item');
+      kotak.appendChild(elemen('strong', cocok.length ? cocok.map(x => x['Nama Lengkap'] + ' (' + x['Status Kontak'] + ')').join(', ') : (p.nama || 'Tidak dikenal')));
+      kotak.appendChild(elemen('small', p.nomor + ' · ' + new Date(p.waktu).toLocaleString('id-ID')));
+      kotak.appendChild(elemen('div', p.isi));
+      const tombol = elemen('button', 'Balas di WA');
+      tombol.onclick = () => bukaWhatsApp('whatsapp://send?phone=' + p.nomor);
+      kotak.appendChild(tombol);
+      isi.appendChild(kotak);
+    });
+  }
+
+  function hitungBaru() {
+    const dilihat = Number(baca('nf_dilihat' + kunciLokasi()) || 0);
+    const n = pesanMasuk.filter(p => p.waktu > dilihat).length;
+    $('jumlah-balasan').textContent = n;
+    $('jumlah-balasan').hidden = !n;
+    $('titik-balasan').textContent = n;
+    $('titik-balasan').hidden = !n;
+  }
+
+  async function muatBalasan() {
+    if (sedangMuat || !aktif || document.hidden || !allData.length) return;
+    sedangMuat = true;
+    try {
+      const h = await server('ambilBalasan');
+      aktif = h.aktif;
+      const lama = new Set(pesanMasuk.map(p => p.id));
+      const baru = h.pesan.filter(p => !lama.has(p.id));
+      pesanMasuk = h.pesan;
+      if (sudahMuat && baru.length) {
+        const p = baru[0], c = orang(p.nomor)[0];
+        const t = elemen('div', '💬 ' + (c ? c['Nama Lengkap'] : p.nama || p.nomor) + ': ' + p.isi.slice(0, 80), 'toast-balasan');
+        t.onclick = () => { t.remove(); bukaPanel(); };
+        document.body.appendChild(t);
+        setTimeout(() => t.remove(), 7000);
+      }
+      sudahMuat = true;
+      hitungBaru();
+      if (baru.length) gambarPanel();
+    } catch (e) { console.warn(e.message); }
+    sedangMuat = false;
+  }
+
+  function bukaPanel() {
+    let layar = $('panel-balasan');
+    if (!layar) {
+      layar = elemen('div'); layar.id = 'panel-balasan';
+      layar.innerHTML = '<div class="kotak"><div class="atas"><b>Balasan Masuk</b><button type="button">Tutup</button></div><div id="isi-balasan"></div></div>';
+      layar.querySelector('button').onclick = () => layar.remove();
+      layar.onclick = e => { if (e.target === layar) layar.remove(); };
+      document.body.appendChild(layar);
+    }
+    gambarPanel();
+    simpan('nf_dilihat' + kunciLokasi(), Date.now()); hitungBaru();
+    muatBalasan();
+  }
+
+  async function cekStatus() {
+    const el = $('status-fonnte');
+    el.textContent = 'Memeriksa...';
+    try {
+      const s = await server('statusFonnte');
+      el.textContent = !s.aktif ? 'Belum disetel' : s.tersambung ? 'Tersambung: ' + s.nomor : 'Perangkat terputus (scan ulang QR di Fonnte)';
+      el.style.color = s.aktif && s.tersambung ? '#16a34a' : '#dc2626';
+    } catch (e) { el.textContent = e.message; el.style.color = '#dc2626'; }
+  }
+
+  async function verifikasi() {
+    const tombol = $('btn-verifikasi');
+    // hanya nomor pada daftar yang sedang difilter dan belum pernah dicek
+    const nomor = [...new Set(filteredDataCache.map(x => n62(x['Kontak'])).filter(n => n.length >= 10 && !(n in cekWA)))];
+    if (!nomor.length) { alert('Semua nomor pada daftar ini sudah dicek.'); tandaiKartu(); return; }
+    if (!confirm('Verifikasi ' + nomor.length + ' nomor pada daftar yang sedang tampil/difilter?')) return;
+    tombol.disabled = true;
+    let tidak = 0, selesai = 0;
+    try {
+      for (let i = 0; i < nomor.length; i += 100) {
+        tombol.textContent = 'Memeriksa ' + i + '/' + nomor.length + '...';
+        const h = await server('verifikasiNomor', nomor.slice(i, i + 100));
+        h.ada.forEach(n => { cekWA[n] = 1; });
+        h.tidak.forEach(n => { cekWA[n] = 0; });
+        tidak += h.tidak.length; selesai += h.ada.length + h.tidak.length;
+        simpan('nf_cekwa' + kunciLokasi(), JSON.stringify(cekWA));
+        tandaiKartu();
+      }
+      alert('Selesai. ' + selesai + ' nomor dicek, ' + tidak + ' tidak terdaftar di WhatsApp (ditandai garis merah).');
+    } catch (e) { alert(e.message); }
+    tombol.disabled = false; tombol.textContent = 'Verifikasi Nomor';
+  }
+
+  $('btn-balasan').addEventListener('click', bukaPanel);
+  $('btn-verifikasi').addEventListener('click', verifikasi);
+  $('open-sidebar-btn').addEventListener('click', () => { cekStatus(); });
+  try { cekWA = JSON.parse(baca('nf_cekwa' + kunciLokasi()) || '{}'); } catch (e) {}
+  setTimeout(muatBalasan, 8000);
+  setInterval(muatBalasan, 30000);
+  document.addEventListener('visibilitychange', muatBalasan);
+})();
+
 updateActiveIndicator(); updateSortUI(); initializeApp();
 });
 </script>
