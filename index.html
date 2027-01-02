@@ -420,7 +420,7 @@ svg { width: 1em; height: 1em; vertical-align: -0.125em; fill: currentColor; ove
 html.dark #panel-balasan .kotak { background: #1f2937; color: #f3f4f6; }
 #kapsul-melayang { position: fixed; top: 5rem; right: 1rem; z-index: 40; width: 56px; display: flex; flex-direction: column; border-radius: 28px; overflow: hidden; box-shadow: 0 8px 20px rgba(15,23,42,.22); }
 #kapsul-melayang .floating-interaction-btn { position: static; width: 56px; height: 58px; border-radius: 0; box-shadow: none; transform: none; }
-#tombol-balasan { width: 56px; height: 52px; border: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; background: linear-gradient(160deg, #d1fae5, #a7f3d0 55%, #bbf7d0); color: #065f46; font-size: 18px; font-weight: 800; }
+#tombol-balasan { width: 56px; height: 52px; border: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #22c55e, #15803d); color: #fff; font-size: 18px; font-weight: 800; }
 #tombol-balasan.berdenyut { animation: denyut 1.8s ease-in-out infinite; }
 @keyframes denyut { 50% { filter: brightness(.9) saturate(1.3); } }
 @media (prefers-reduced-motion: reduce) { #tombol-balasan.berdenyut { animation: none; } }
@@ -2760,6 +2760,19 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
   const biru = $('floating-interaction-badge');
   biru.parentNode.insertBefore(kapsul, biru);
   kapsul.append(biru, melayang);
+  // Kapsul selalu tepat di bawah tombol strip tiga; saat digulir menempel di atas
+  function posisikan() {
+    const r = $('open-sidebar-btn').getBoundingClientRect();
+    if (!r.width) return;
+    kapsul.style.top = Math.max(12, r.bottom + 10) + 'px';
+    kapsul.style.left = (r.left + r.width / 2 - 28) + 'px';
+    kapsul.style.right = 'auto';
+  }
+  window.addEventListener('scroll', posisikan, { passive: true, capture: true });
+  window.addEventListener('resize', posisikan);
+  new ResizeObserver(posisikan).observe(document.body);
+  setInterval(posisikan, 1000); // jaga-jaga bila tata letak bergeser setelah data dimuat
+  posisikan();
 
   function tandaiKartu() {
     const peta = new Map(allData.map(x => [x.id, x]));
