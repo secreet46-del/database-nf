@@ -416,8 +416,23 @@ svg { width: 1em; height: 1em; vertical-align: -0.125em; fill: currentColor; ove
 .balasan-item { border-top: 1px solid #e2e8f0; padding: 10px 0; display: flex; flex-direction: column; gap: 3px; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
 .balasan-item small { color: #64748b; }
 .balasan-item button { align-self: flex-start; color: #16a34a; font-weight: 600; }
-.toast-balasan { position: fixed; top: 12px; left: 12px; right: 12px; max-width: 420px; margin: 0 auto; z-index: 9500; background: #166534; color: #fff; padding: 12px; border-radius: 12px; font-size: 14px; cursor: pointer; }
+.toast-balasan-lama { position: fixed; top: 12px; left: 12px; right: 12px; max-width: 420px; margin: 0 auto; z-index: 9500; background: #166534; color: #fff; padding: 12px; border-radius: 12px; font-size: 14px; cursor: pointer; }
 html.dark #panel-balasan .kotak { background: #1f2937; color: #f3f4f6; }
+#tombol-balasan { position: fixed; right: 16px; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 40; width: 58px; height: 58px; border-radius: 50%; background: #16a34a; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 20px rgba(22,163,74,.45); }
+#tombol-balasan .angka { position: absolute; top: -4px; right: -4px; border: 2px solid #fff; }
+#tombol-balasan.berdenyut { animation: denyut 1.8s infinite; }
+@keyframes denyut { 0% { box-shadow: 0 0 0 0 rgba(22,163,74,.6); } 100% { box-shadow: 0 0 0 16px rgba(22,163,74,0); } }
+@media (prefers-reduced-motion: reduce) { #tombol-balasan.berdenyut { animation: none; } }
+.balasan-bawah { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+.saklar { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; color: #64748b; cursor: pointer; }
+.saklar input { appearance: none; position: relative; width: 38px; height: 22px; border-radius: 11px; background: #cbd5e1; cursor: pointer; transition: background .2s; }
+.saklar input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.saklar input:checked { background: #16a34a; }
+.saklar input:checked::after { transform: translateX(16px); }
+/* Ikon hijau di kolom Respon bila kontak sudah membalas */
+.data-card.ada-balasan select.respon-select { background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3e%3ccircle cx='12' cy='12' r='12' fill='%2316a34a'/%3e%3cpath d='M4.5 12.5l3.5 3.5 7-8M11 15l1 1 7.5-8.5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3e%3c/svg%3e"); }
+.data-card.ada-balasan div.w-8.h-8.rounded-lg, .data-card.ada-balasan div.sm\:hidden.rounded-lg { background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3e%3ccircle cx='12' cy='12' r='12' fill='%2316a34a'/%3e%3cpath d='M4.5 12.5l3.5 3.5 7-8M11 15l1 1 7.5-8.5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3e%3c/svg%3e"); background-repeat: no-repeat; background-position: center; background-size: 22px; border-color: #16a34a !important; }
+.data-card.ada-balasan div.w-8.h-8.rounded-lg > svg, .data-card.ada-balasan div.sm\:hidden.rounded-lg > svg { visibility: hidden; }
 .caption-area { min-height: 18rem; resize: vertical; }
 
 /* Bar filter mengikuti mode terang */
@@ -2722,13 +2737,20 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
   const server = (fungsi, ...arg) => new Promise((ok, gagal) => google.script.run.withSuccessHandler(ok).withFailureHandler(gagal)[fungsi](...arg));
   const n62 = n => { let s = String(n || '').replace(/\D/g, ''); return s.startsWith('0') ? '62' + s.slice(1) : s.startsWith('8') ? '62' + s : s; };
   const kunciLokasi = () => (baca('nf_url') || '').slice(-30); // data per lokasi tidak tercampur
-  let cekWA = {}, pesanMasuk = [], sudahMuat = false, sedangMuat = false, aktif = true;
+  let cekWA = {}, pesanMasuk = [], sedangMuat = false, aktif = true, nomorBalas = new Set();
+  const sudahDibaca = new Set();
+
+  const melayang = document.createElement('button');
+  melayang.type = 'button'; melayang.id = 'tombol-balasan'; melayang.setAttribute('aria-label', 'Balasan masuk');
+  melayang.innerHTML = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z"/></svg><span class="angka" hidden></span>';
+  document.body.appendChild(melayang);
 
   function tandaiKartu() {
     const peta = new Map(allData.map(x => [x.id, x]));
     document.querySelectorAll('.data-card').forEach(k => {
       const x = peta.get(k.dataset.id);
       k.classList.toggle('wa-tidak', !!x && cekWA[n62(x['Kontak'])] === 0);
+      k.classList.toggle('ada-balasan', !!x && nomorBalas.has(n62(x['Kontak'])));
     });
   }
   new MutationObserver(tandaiKartu).observe(dataDisplay, { childList: true });
@@ -2741,7 +2763,7 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
     const isi = $('isi-balasan');
     if (!isi) return;
     isi.innerHTML = '';
-    if (!pesanMasuk.length) isi.appendChild(elemen('p', 'Belum ada balasan masuk.'));
+    if (!pesanMasuk.length) isi.appendChild(elemen('p', 'Tidak ada balasan yang belum dibaca.'));
     pesanMasuk.forEach(p => {
       const cocok = orang(p.nomor);
       const kotak = elemen('div', '', 'balasan-item');
@@ -2750,18 +2772,28 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
       kotak.appendChild(elemen('div', p.isi));
       const tombol = elemen('button', 'Balas di WA');
       tombol.onclick = () => bukaWhatsApp('whatsapp://send?phone=' + p.nomor);
-      kotak.appendChild(tombol);
+      const bawah = elemen('div', '', 'balasan-bawah');
+      const label = elemen('label', '', 'saklar');
+      const cek = document.createElement('input'); cek.type = 'checkbox'; cek.setAttribute('role', 'switch');
+      cek.onchange = () => dibaca(p);
+      label.append(elemen('span', 'Tandai sudah dibaca'), cek);
+      bawah.append(tombol, label);
+      kotak.appendChild(bawah);
       isi.appendChild(kotak);
     });
   }
 
   function hitungBaru() {
-    const dilihat = Number(baca('nf_dilihat' + kunciLokasi()) || 0);
-    const n = pesanMasuk.filter(p => p.waktu > dilihat).length;
-    $('jumlah-balasan').textContent = n;
-    $('jumlah-balasan').hidden = !n;
-    $('titik-balasan').textContent = n;
-    $('titik-balasan').hidden = !n;
+    const n = pesanMasuk.length;
+    [melayang.querySelector('.angka'), $('jumlah-balasan'), $('titik-balasan')].forEach(el => { el.textContent = n > 99 ? '99+' : n; el.hidden = !n; });
+    melayang.classList.toggle('berdenyut', n > 0);
+  }
+
+  async function dibaca(p) {
+    sudahDibaca.add(p.id);
+    setTimeout(() => { pesanMasuk = pesanMasuk.filter(x => x.id !== p.id); gambarPanel(); hitungBaru(); }, 250);
+    try { await server('tandaiDibaca', p.id); }
+    catch (e) { sudahDibaca.delete(p.id); alert('Belum tersimpan: ' + e.message); muatBalasan(); }
   }
 
   async function muatBalasan() {
@@ -2770,19 +2802,12 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
     try {
       const h = await server('ambilBalasan');
       aktif = h.aktif;
-      const lama = new Set(pesanMasuk.map(p => p.id));
-      const baru = h.pesan.filter(p => !lama.has(p.id));
-      pesanMasuk = h.pesan;
-      if (sudahMuat && baru.length) {
-        const p = baru[0], c = orang(p.nomor)[0];
-        const t = elemen('div', '💬 ' + (c ? c['Nama Lengkap'] : p.nama || p.nomor) + ': ' + p.isi.slice(0, 80), 'toast-balasan');
-        t.onclick = () => { t.remove(); bukaPanel(); };
-        document.body.appendChild(t);
-        setTimeout(() => t.remove(), 7000);
-      }
-      sudahMuat = true;
-      hitungBaru();
-      if (baru.length) gambarPanel();
+      const baru = h.pesan.filter(p => !sudahDibaca.has(p.id));
+      const berubah = baru.map(p => p.id).join() !== pesanMasuk.map(p => p.id).join();
+      pesanMasuk = baru;
+      nomorBalas = new Set(h.nomorBalas);
+      tandaiKartu(); hitungBaru();
+      if (berubah) gambarPanel();
     } catch (e) { console.warn(e.message); }
     sedangMuat = false;
   }
@@ -2797,7 +2822,6 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
       document.body.appendChild(layar);
     }
     gambarPanel();
-    simpan('nf_dilihat' + kunciLokasi(), Date.now()); hitungBaru();
     muatBalasan();
   }
 
@@ -2835,6 +2859,7 @@ indicators.forEach(indicator => { indicator.addEventListener('click', () => { co
   }
 
   $('btn-balasan').addEventListener('click', bukaPanel);
+  melayang.addEventListener('click', bukaPanel);
   $('btn-verifikasi').addEventListener('click', verifikasi);
   $('open-sidebar-btn').addEventListener('click', () => { cekStatus(); });
   try { cekWA = JSON.parse(baca('nf_cekwa' + kunciLokasi()) || '{}'); } catch (e) {}
@@ -2865,6 +2890,23 @@ function bukaWhatsApp(url) {
   a.click();
   a.remove();
 }
+</script>
+<script>
+// Layar HP tetap menyala selama aplikasi terbuka
+(function () {
+  if (!('wakeLock' in navigator)) return;
+  let kunci = null, meminta = false;
+  async function jaga() {
+    if (meminta || (kunci && !kunci.released) || document.visibilityState !== 'visible') return;
+    meminta = true;
+    try { kunci = await navigator.wakeLock.request('screen'); } catch (e) {}
+    meminta = false;
+  }
+  // Kunci lepas saat pindah aplikasi (mis. ke WhatsApp), jadi diminta lagi saat kembali
+  document.addEventListener('visibilitychange', jaga);
+  document.addEventListener('click', jaga);
+  jaga();
+})();
 </script>
 </body>
 </html>
